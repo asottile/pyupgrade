@@ -693,6 +693,16 @@ Availability:
 ```
 
 
+### f-string debug syntax
+
+Availability:
+- `--py38-plus` is passed on the commandline.
+
+```diff
+-f'x={x!r}'
++f'{x=}'
+```
+
 ### remove parentheses from `@functools.lru_cache()`
 
 Availability:

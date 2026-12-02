@@ -79,3 +79,36 @@ def test_fix_fstrings_await_py37():
     s = "async def c(): return '{}'.format(await 1+foo())"
     expected = "async def c(): return f'{await 1+foo()}'"
     assert _fix_plugins(s, settings=Settings(min_version=(3, 7))) == expected
+
+
+@pytest.mark.parametrize(
+    ('s', 'expected'),
+    (
+        ('f"x={x!r}"', 'f"{x=}"'),
+        ('f"prefix x={x!r}, y={y!r}"', 'f"prefix {x=}, {y=}"'),
+        ('f"{{x={x!r}}}"', 'f"{{{x=}}}"'),
+        ('f"x={x!r}, {f\'{y}\'}"', 'f"{x=}, {f\'{y}\'}"'),
+    ),
+)
+def test_debug_fstrings(s, expected):
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 8))) == expected
+
+
+@pytest.mark.parametrize(
+    's',
+    (
+        'f"label={x!r}"',
+        'f"x={x!s}"',
+        'f"x={x!r:>10}"',
+        'f"x={x!r} {\'x={x!r}\'}"',
+        r'f"\x78={x!r}"',
+        '"prefix " f"x={x!r}"',
+    ),
+)
+def test_debug_fstrings_noop(s):
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 8))) == s
+
+
+def test_debug_fstrings_py37():
+    s = 'f"x={x!r}"'
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 7))) == s

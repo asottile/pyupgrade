@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Iterable
 
 from tokenize_rt import Offset
@@ -8,6 +9,8 @@ from tokenize_rt import parse_string_literal
 from tokenize_rt import Token
 from tokenize_rt import tokens_to_src
 
+from pyupgrade._ast_helpers import ast_eq
+from pyupgrade._ast_helpers import ast_parse
 from pyupgrade._ast_helpers import ast_to_offset
 from pyupgrade._ast_helpers import contains_await
 from pyupgrade._ast_helpers import has_starargs
@@ -138,3 +141,50 @@ def visit_Call(
                     not contains_await(node)
             ):
                 yield ast_to_offset(node), _fix_fstring
+
+
+_DEBUG_FIELD = re.compile(r'(?<!\w)(?P<name>[^\W\d]\w*)=\{(?P=name)!r\}')
+
+
+def _fix_debug_fstring(i: int, tokens: list[Token]) -> None:
+    end = i + 1
+    if tokens[i].name == 'FSTRING_START':  # pragma: >=3.12 cover
+        depth = 1
+        while depth:
+            if tokens[end].name == 'FSTRING_START':
+                depth += 1
+            elif tokens[end].name == 'FSTRING_END':
+                depth -= 1
+            end += 1
+
+    src = tokens_to_src(tokens[i:end])
+    rewritten = _DEBUG_FIELD.sub(r'{\g<name>=}', src)
+    if rewritten == src:
+        return
+
+    # A textual match can also occur inside a replacement expression.
+    if ast_eq(ast_parse(src), ast_parse(rewritten)):
+        tokens[i:end] = [tokens[i]._replace(src=rewritten)]
+
+
+@register(ast.JoinedStr)
+def visit_JoinedStr(
+        state: State,
+        node: ast.JoinedStr,
+        parent: ast.AST,
+) -> Iterable[tuple[Offset, TokenFunc]]:
+    if state.settings.min_version < (3, 8):
+        return
+
+    for text, field in zip(node.values, node.values[1:]):
+        if (
+                isinstance(text, ast.Constant) and
+                isinstance(text.value, str) and
+                isinstance(field, ast.FormattedValue) and
+                isinstance(field.value, ast.Name) and
+                field.conversion == ord('r') and
+                field.format_spec is None and
+                text.value.endswith(f'{field.value.id}=')
+        ):
+            yield ast_to_offset(node), _fix_debug_fstring
+            break
