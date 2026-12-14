@@ -13,9 +13,8 @@ from pyupgrade._data import register
 from pyupgrade._data import State
 from pyupgrade._data import TokenFunc
 from pyupgrade._data import Version
-from pyupgrade._token_helpers import constant_fold_tuple
-from pyupgrade._token_helpers import find_op
-from pyupgrade._token_helpers import parse_call_args
+from pyupgrade._token_helpers import constant_fold_except_tuple
+from pyupgrade._token_helpers import parse_except_tuple
 from pyupgrade._token_helpers import replace_name
 
 
@@ -45,13 +44,12 @@ def _fix_except(
         *,
         at_idx: dict[int, _Target],
 ) -> None:
-    start = find_op(tokens, i, '(')
-    func_args, end = parse_call_args(tokens, start)
+    func_args, _, _ = parse_except_tuple(tokens, i)
 
-    for i, target in reversed(at_idx.items()):
-        tokens[slice(*func_args[i])] = [Token('NAME', target.target)]
+    for idx, target in reversed(at_idx.items()):
+        tokens[slice(*func_args[idx])] = [Token('NAME', target.target)]
 
-    constant_fold_tuple(start, tokens)
+    constant_fold_except_tuple(i, tokens)
 
 
 def _get_rewrite(

@@ -10,6 +10,7 @@ from pyupgrade._ast_helpers import is_type_check
 from pyupgrade._data import register
 from pyupgrade._data import State
 from pyupgrade._data import TokenFunc
+from pyupgrade._token_helpers import constant_fold_except_tuple
 from pyupgrade._token_helpers import constant_fold_tuple
 
 
@@ -39,9 +40,12 @@ def _can_constant_fold(node: ast.Tuple) -> bool:
         return False
 
 
-def _cbs(node: ast.AST | None) -> Iterable[tuple[Offset, TokenFunc]]:
+def _cbs(
+        node: ast.AST | None,
+        func: TokenFunc = constant_fold_tuple,
+) -> Iterable[tuple[Offset, TokenFunc]]:
     if isinstance(node, ast.Tuple) and _can_constant_fold(node):
-        yield ast_to_offset(node), constant_fold_tuple
+        yield ast_to_offset(node), func
 
 
 @register(ast.Call)
@@ -61,4 +65,4 @@ def visit_Try(
         parent: ast.AST,
 ) -> Iterable[tuple[Offset, TokenFunc]]:
     for handler in node.handlers:
-        yield from _cbs(handler.type)
+        yield from _cbs(handler.type, constant_fold_except_tuple)

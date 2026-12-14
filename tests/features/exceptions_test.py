@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from pyupgrade._data import Settings
@@ -287,3 +289,105 @@ except (TimeoutError, OSError): ...
 '''
 
     assert _fix_plugins(s, settings=Settings(min_version=(3, 11))) == expected
+
+
+@pytest.mark.parametrize(
+    ('s', 'expected'),
+    (
+        pytest.param(
+            'try: ...\n'
+            'except (asyncio.TimeoutError, ValueError) as e: ...\n',
+
+            'try: ...\n'
+            'except (TimeoutError, ValueError) as e: ...\n',
+
+            id='parenthesized with as clause',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except ((asyncio.TimeoutError, ValueError)): ...\n',
+
+            'try: ...\n'
+            'except ((TimeoutError, ValueError)): ...\n',
+
+            id='double parenthesized tuple',
+        ),
+    ),
+)
+def test_fix_exceptions_parenthesized_variants(s, expected):
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 11))) == expected
+
+
+@pytest.mark.xfail(sys.version_info < (3, 14), reason='3.14+ syntax')
+@pytest.mark.parametrize(
+    ('s', 'expected'),
+    (
+        pytest.param(
+            'import asyncio\n\n'
+            'try:\n'
+            '    pass\n'
+            'except asyncio.TimeoutError, ValueError:\n'
+            '    pass\n\n\n'
+            'def f(x) -> None:\n'
+            '    pass\n',
+
+            'import asyncio\n\n'
+            'try:\n'
+            '    pass\n'
+            'except TimeoutError, ValueError:\n'
+            '    pass\n\n\n'
+            'def f(x) -> None:\n'
+            '    pass\n',
+
+            id='unparenthesized with later parens',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except asyncio.TimeoutError, socket.timeout: ...\n',
+
+            'try: ...\n'
+            'except TimeoutError: ...\n',
+
+            id='unparenthesized dedupes to single',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except asyncio.TimeoutError,: ...\n',
+
+            'try: ...\n'
+            'except TimeoutError: ...\n',
+
+            id='unparenthesized trailing comma',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except (asyncio.TimeoutError), WindowsError: ...\n',
+
+            'try: ...\n'
+            'except TimeoutError, OSError: ...\n',
+
+            id='unparenthesized with parenthesized first element',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except(asyncio.TimeoutError), WindowsError: ...\n',
+
+            'try: ...\n'
+            'except TimeoutError, OSError: ...\n',
+
+            id='unparenthesized without space before parenthesized element',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except ValueError \\\n'
+            '    , asyncio.TimeoutError: ...\n',
+
+            'try: ...\n'
+            'except ValueError, TimeoutError: ...\n',
+
+            id='unparenthesized with backslash line continuation',
+        ),
+    ),
+)
+def test_fix_exceptions_pep758_unparenthesized(s, expected):
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 14))) == expected

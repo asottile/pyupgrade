@@ -381,6 +381,10 @@ def arg_str(tokens: list[Token], start: int, end: int) -> str:
 
 
 def _arg_str_no_comment(tokens: list[Token], start: int, end: int) -> str:
+    while tokens[start].name in NON_CODING_TOKENS:
+        start += 1
+    while tokens[end - 1].name in NON_CODING_TOKENS:
+        end -= 1
     arg_tokens = [
         token for token in tokens[start:end]
         if token.name != 'COMMENT'
@@ -492,21 +496,78 @@ def replace_argument(
     tokens[start_idx:end_idx] = [Token('SRC', new)]
 
 
-def constant_fold_tuple(i: int, tokens: list[Token]) -> None:
-    start = find_op(tokens, i, '(')
-    func_args, end = parse_call_args(tokens, start)
+def _is_parenthesized_except_tuple(tokens: list[Token], i: int) -> bool:
+    if not tokens[i].matches(name='OP', src='('):
+        return False
+    j = to_coding_token(tokens, find_closing_bracket(tokens, i) + 1)
+    while tokens[j].matches(name='OP', src=')'):
+        j = to_coding_token(tokens, j + 1)
+    return tokens[j].src in {':', 'as'}
+
+
+def parse_except_tuple(
+        tokens: list[Token],
+        i: int,
+) -> tuple[list[tuple[int, int]], int, bool]:
+    if _is_parenthesized_except_tuple(tokens, i):
+        func_args, end = parse_call_args(tokens, i)
+        return func_args, end, True
+
+    args = []
+    depth = 0
+    arg_start = i
+    while depth or not tokens[i].matches(name='OP', src=':'):
+        if depth == 0 and tokens[i].src == ',':
+            args.append((arg_start, i))
+            arg_start = i + 1
+        elif is_open(tokens[i]):
+            depth += 1
+        elif is_close(tokens[i]):
+            depth -= 1
+        i += 1
+
+    if any(
+            tokens[j].name not in NON_CODING_TOKENS
+            for j in range(arg_start, i)
+    ):
+        args.append((arg_start, i))
+
+    return args, i, False
+
+
+def _fold_tuple_tokens(
+        tokens: list[Token],
+        start: int,
+        end: int,
+        func_args: list[tuple[int, int]],
+        *,
+        parenthesized: bool,
+) -> None:
     arg_strs = [_arg_str_no_comment(tokens, *arg) for arg in func_args]
 
     unique_args = tuple(dict.fromkeys(arg_strs))
 
-    if len(unique_args) > 1:
+    if len(unique_args) > 1 and parenthesized:
         joined = '({})'.format(', '.join(unique_args))
-    elif tokens[start - 1].name != 'UNIMPORTANT_WS':
-        joined = f' {unique_args[0]}'
     else:
-        joined = unique_args[0]
+        joined = ', '.join(unique_args)
+        if tokens[start - 1].name != 'UNIMPORTANT_WS':
+            joined = f' {joined}'
 
     tokens[start:end] = [Token('CODE', joined)]
+
+
+def constant_fold_tuple(i: int, tokens: list[Token]) -> None:
+    start = find_op(tokens, i, '(')
+    func_args, end = parse_call_args(tokens, start)
+    _fold_tuple_tokens(tokens, start, end, func_args, parenthesized=True)
+
+
+def constant_fold_except_tuple(i: int, tokens: list[Token]) -> None:
+    func_args, end, parenthesized = parse_except_tuple(tokens, i)
+    _fold_tuple_tokens(
+        tokens, i, end, func_args, parenthesized=parenthesized,
+    )
 
 
 def has_space_before(i: int, tokens: list[Token]) -> bool:

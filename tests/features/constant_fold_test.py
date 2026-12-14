@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from pyupgrade._data import Settings
@@ -89,3 +91,39 @@ def test_constant_fold_noop(s):
 )
 def test_constant_fold(s, expected):
     assert _fix_plugins(s, settings=Settings()) == expected
+
+
+@pytest.mark.xfail(sys.version_info < (3, 14), reason='3.14+ syntax')
+@pytest.mark.parametrize(
+    ('s', 'expected'),
+    (
+        pytest.param(
+            'try:\n'
+            '    pass\n'
+            'except ValueError, ValueError:\n'
+            '    pass\n\n'
+            'def f(x) -> None:\n'
+            '    pass\n',
+
+            'try:\n'
+            '    pass\n'
+            'except ValueError:\n'
+            '    pass\n\n'
+            'def f(x) -> None:\n'
+            '    pass\n',
+
+            id='unparenthesized folds to single with later parens',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except Exception, Exception, TypeError: ...\n',
+
+            'try: ...\n'
+            'except Exception, TypeError: ...\n',
+
+            id='unparenthesized except preserves unparenthesized tuple',
+        ),
+    ),
+)
+def test_constant_fold_pep758_unparenthesized(s, expected):
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 14))) == expected
