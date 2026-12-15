@@ -40,6 +40,27 @@ def _unparse(node: ast.expr) -> str:
         return '...'
     elif isinstance(node, ast.List):
         return '[{}]'.format(', '.join(_unparse(elt) for elt in node.elts))
+    elif isinstance(node, ast.Tuple):
+        if len(node.elts) == 1:
+            return f'({_unparse(node.elts[0])},)'
+        else:
+            return '({})'.format(', '.join(_unparse(elt) for elt in node.elts))
+    elif isinstance(node, ast.Dict):
+        parts = []
+        for k, v in zip(node.keys, node.values):
+            if k is None:
+                parts.append(f'**{_unparse(v)}')
+            else:
+                parts.append(f'{_unparse(k)}: {_unparse(v)}')
+        return '{{{}}}'.format(', '.join(parts))
+    elif isinstance(node, ast.Call):
+        parts = [_unparse(arg) for arg in node.args]
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                parts.append(f'**{_unparse(keyword.value)}')
+            else:
+                parts.append(f'{keyword.arg}={_unparse(keyword.value)}')
+        return f'{_unparse(node.func)}({", ".join(parts)})'
     elif isinstance(node, ast.Constant) and node.value in {True, False, None}:
         return repr(node.value)
     elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):

@@ -413,6 +413,16 @@ def test_typing_typed_dict_noop(s):
 
             id='BitOr unparse error',
         ),
+        pytest.param(
+            'from typing import TypedDict\n'
+            'D = TypedDict("D", {"a": list[TypedDict("E", {"b": int})]})\n',
+
+            'from typing import TypedDict\n'
+            'class D(TypedDict):\n'
+            "    a: list[TypedDict('E', {'b': int})]\n",
+
+            id='nested TypedDict call',
+        ),
     ),
 )
 def test_typing_typed_dict(s, expected):
