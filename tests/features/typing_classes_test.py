@@ -413,6 +413,26 @@ def test_typing_typed_dict_noop(s):
 
             id='BitOr unparse error',
         ),
+        pytest.param(
+            'from typing import TypedDict\n'
+            'CycleT = TypedDict(\n'
+            '    "CycleT",\n'
+            '    {\n'
+            '        "query": list[\n'
+            '            TypedDict(\n'
+            '                "query",\n'
+            '                {"count": int},\n'
+            '            )\n'
+            '        ],\n'
+            '    },\n'
+            ')\n',
+
+            'from typing import TypedDict\n'
+            'class CycleT(TypedDict):\n'
+            "    query: list[TypedDict('query', {'count': int})]\n",
+
+            id='embedded TypedDict',
+        ),
     ),
 )
 def test_typing_typed_dict(s, expected):

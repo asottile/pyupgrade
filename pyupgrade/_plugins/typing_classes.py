@@ -17,37 +17,6 @@ from pyupgrade._data import TokenFunc
 from pyupgrade._token_helpers import KEYWORDS
 
 
-def _unparse(node: ast.expr) -> str:
-    if isinstance(node, ast.Name):
-        return node.id
-    elif isinstance(node, ast.Attribute):
-        return ''.join((_unparse(node.value), '.', node.attr))
-    elif isinstance(node, ast.Subscript):
-        if isinstance(node.slice, ast.Tuple):
-            if len(node.slice.elts) == 1:
-                slice_s = f'{_unparse(node.slice.elts[0])},'
-            else:
-                slice_s = ', '.join(_unparse(elt) for elt in node.slice.elts)
-        else:
-            slice_s = _unparse(node.slice)
-        return f'{_unparse(node.value)}[{slice_s}]'
-    elif (
-            isinstance(node, ast.Constant) and
-            isinstance(node.value, (str, bytes))
-    ):
-        return repr(node.value)
-    elif isinstance(node, ast.Constant) and node.value is Ellipsis:
-        return '...'
-    elif isinstance(node, ast.List):
-        return '[{}]'.format(', '.join(_unparse(elt) for elt in node.elts))
-    elif isinstance(node, ast.Constant) and node.value in {True, False, None}:
-        return repr(node.value)
-    elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return f'{_unparse(node.left)} | {_unparse(node.right)}'
-    else:
-        raise NotImplementedError(ast.dump(node))
-
-
 def _typed_class_replacement(
         tokens: list[Token],
         i: int,
@@ -77,7 +46,7 @@ def _typed_class_replacement(
             comment = comments.pop(0)
             parts.append(f'{indent}{comment.src}')
 
-        member = f'{indent}{k}: {_unparse(v)}'
+        member = f'{indent}{k}: {ast.unparse(v)}'
 
         if comments and v.lineno == comments[0].line:
             comment = comments.pop(0)
@@ -97,7 +66,7 @@ def _fix_named_tuple(i: int, tokens: list[Token], *, call: ast.Call) -> None:
         for tup in call.args[1].elts  # type: ignore  # (checked below)
     }
     end, attrs = _typed_class_replacement(tokens, i, call, types)
-    src = f'class {tokens[i].src}({_unparse(call.func)}):\n{attrs}'
+    src = f'class {tokens[i].src}({ast.unparse(call.func)}):\n{attrs}'
     tokens[i:end] = [Token('CODE', src)]
 
 
@@ -108,7 +77,7 @@ def _fix_kw_typed_dict(i: int, tokens: list[Token], *, call: ast.Call) -> None:
         if arg.arg is not None
     }
     end, attrs = _typed_class_replacement(tokens, i, call, types)
-    src = f'class {tokens[i].src}({_unparse(call.func)}):\n{attrs}'
+    src = f'class {tokens[i].src}({ast.unparse(call.func)}):\n{attrs}'
     tokens[i:end] = [Token('CODE', src)]
 
 
@@ -130,14 +99,14 @@ def _fix_dict_typed_dict(
         end, attrs = _typed_class_replacement(tokens, i, call, types)
         src = (
             f'class {tokens[i].src}('
-            f'{_unparse(call.func)}, total={total}'
+            f'{ast.unparse(call.func)}, total={total}'
             f'):\n'
             f'{attrs}'
         )
         tokens[i:end] = [Token('CODE', src)]
     else:
         end, attrs = _typed_class_replacement(tokens, i, call, types)
-        src = f'class {tokens[i].src}({_unparse(call.func)}):\n{attrs}'
+        src = f'class {tokens[i].src}({ast.unparse(call.func)}):\n{attrs}'
         tokens[i:end] = [Token('CODE', src)]
 
 
