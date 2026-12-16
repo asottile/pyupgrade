@@ -13,6 +13,10 @@ from pyupgrade._main import _fix_plugins
         'x = (',
         # does not inherit from `object`
         'class C(B): pass',
+        'type(object)',
+        'type("A", (B,), {})',
+        'type("A", bases, {})',
+        'type(*("A", (object,), {}))',
     ),
 )
 def test_fix_classes_noop(s):
@@ -100,6 +104,94 @@ def test_fix_classes_noop(s):
         (
             'class C(object, metaclass=ABCMeta): pass',
             'class C(metaclass=ABCMeta): pass',
+        ),
+        (
+            'A = type("A", (object,), {})',
+            'A = type("A", (), {})',
+        ),
+        (
+            'A = type("A", ((object),), {})',
+            'A = type("A", (), {})',
+        ),
+        (
+            'A = type("A", (object, B), {})',
+            'A = type("A", (B,), {})',
+        ),
+        (
+            'A = type("A", (B, object), {})',
+            'A = type("A", (B,), {})',
+        ),
+        (
+            'A = type("A", (B, object,), {})',
+            'A = type("A", (B,), {})',
+        ),
+        (
+            'A = type("A", (object, B, C), {})',
+            'A = type("A", (B, C), {})',
+        ),
+        (
+            'A = type("A", (B, object, C), {})',
+            'A = type("A", (B, C), {})',
+        ),
+        (
+            'A = type("A", (B, C, object), {})',
+            'A = type("A", (B, C), {})',
+        ),
+        (
+            'A = type(\n'
+            '    "A",\n'
+            '    (\n'
+            '        object,\n'
+            '    ),\n'
+            '    {},\n'
+            ')\n',
+            'A = type(\n'
+            '    "A",\n'
+            '    (),\n'
+            '    {},\n'
+            ')\n',
+        ),
+        (
+            'A = type(\n'
+            '    "A",\n'
+            '    (\n'
+            '        B,\n'
+            '        object,\n'
+            '    ),\n'
+            '    {},\n'
+            ')\n',
+            'A = type(\n'
+            '    "A",\n'
+            '    (\n'
+            '        B,\n'
+            '    ),\n'
+            '    {},\n'
+            ')\n',
+        ),
+        (
+            'A = type(\n'
+            '    "A",\n'
+            '    (\n'
+            '        B,\n'
+            '        object\n'
+            '    ),\n'
+            '    {},\n'
+            ')\n',
+            'A = type(\n'
+            '    "A",\n'
+            '    (\n'
+            '        B,\n'
+            '    ),\n'
+            '    {},\n'
+            ')\n',
+        ),
+        (
+            'A = type("A", (object, object), {})',
+            'A = type("A", (), {})',
+        ),
+        (
+            'A = type("A", (object, B, object), {})',
+            'A = type("A", (B,), {})',
         ),
     ),
 )
