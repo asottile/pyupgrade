@@ -46,6 +46,17 @@ def has_starargs(call: ast.Call) -> bool:
     )
 
 
+def needs_parens_to_splat(node: ast.expr) -> bool:
+    # `*x` in a display or comprehension needs a bitwise or as `x`
+    return (
+        isinstance(
+            node,
+            (ast.BoolOp, ast.Compare, ast.IfExp, ast.Lambda, ast.NamedExpr),
+        ) or
+        (isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not))
+    )
+
+
 def contains_await(node: ast.AST) -> bool:
     for node_ in ast.walk(node):
         if isinstance(node_, ast.Await):

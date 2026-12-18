@@ -122,6 +122,29 @@ def test_noop(s):
             '{**(a)for(a)in(b)}',
             id='evil dict parens 2',
         ),
+        pytest.param(
+            '{x for a in b for x in a.get(k) or ()}',
+            '{*(a.get(k) or ()) for a in b}',
+            id='boolean iterable',
+        ),
+        pytest.param(
+            '[x for a in b for x in not a]',
+            '[*(not a) for a in b]',
+            id='not iterable',
+        ),
+        pytest.param(
+            '[\n'
+            '    x\n'
+            '    for a in b\n'
+            '    for x in a or c  # comment\n'
+            ']\n',
+
+            '[*(a or c)  # comment\n'
+            '    for a in b\n'
+            ']\n',
+
+            id='boolean iterable with comment',
+        ),
     ),
 )
 def test_fix(s, expected):
@@ -141,6 +164,11 @@ def test_fix(s, expected):
             '{k: v for k, v in dct.items()}',
             '{**dct}',
             id='trivial dict replace',
+        ),
+        pytest.param(
+            '[x for x in y or z]',
+            '[*(y or z)]',
+            id='trivial list replace, boolean iterable',
         ),
     ),
 )

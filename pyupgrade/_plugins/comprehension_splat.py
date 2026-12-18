@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import ast
+import functools
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from tokenize_rt import NON_CODING_TOKENS
 from tokenize_rt import Offset
 from tokenize_rt import Token
 from tokenize_rt import tokens_to_src
 from tokenize_rt import UNIMPORTANT_WS
 
 from pyupgrade._ast_helpers import ast_to_offset
+from pyupgrade._ast_helpers import needs_parens_to_splat
 from pyupgrade._data import register
 from pyupgrade._data import State
 from pyupgrade._data import TokenFunc
@@ -61,11 +64,20 @@ def _and_ws_after(i: int, tokens: list[Token]) -> int:
     return i
 
 
-def _fix_seq(i: int, tokens: list[Token]) -> None:
+def _fix_seq(i: int, tokens: list[Token], *, parens: bool) -> None:
     comps, end = _find_comps(i, tokens)
 
     iter_start = _and_ws_after(comps[-1].in_idx, tokens) + 1
-    splatted = tokens_to_src(tokens[iter_start:end])
+    if parens:
+        iter_end = end
+        while tokens[iter_end - 1].name in NON_CODING_TOKENS:
+            iter_end -= 1
+        splatted = (
+            f'({tokens_to_src(tokens[iter_start:iter_end])})'
+            f'{tokens_to_src(tokens[iter_end:end])}'
+        )
+    else:
+        splatted = tokens_to_src(tokens[iter_start:end])
 
     del_start = _and_ws_before(comps[-1].for_idx, tokens)
     end_of_elt = _and_ws_before(comps[0].for_idx, tokens)
@@ -94,7 +106,8 @@ def _visit_func(
                 len(node.generators) != 1
             )
     ):
-        yield ast_to_offset(node), _fix_seq
+        parens = needs_parens_to_splat(node.generators[-1].iter)
+        yield ast_to_offset(node), functools.partial(_fix_seq, parens=parens)
 
 
 register(ast.ListComp)(_visit_func)
