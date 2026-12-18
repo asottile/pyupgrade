@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from pyupgrade._data import Settings
@@ -25,6 +27,26 @@ def test_noop_before_315():
         pytest.param(
             'itertools.chain(it=x)',
             id='chain named argument',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(x := y)',
+            id='from_iterable, assignment expression',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(f(x := y))',
+            id='from_iterable, nested assignment expression',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable((x := y for y in z))',
+            id='from_iterable, parenthesized genexp, assignment expression',
+        ),
+        pytest.param(
+            'itertools.chain(*(x := y))',
+            id='chain, starred assignment expression',
+        ),
+        pytest.param(
+            'itertools.chain(a, x := y)',
+            id='chain, multiple arguments, assignment expression',
         ),
     ),
 )
@@ -84,8 +106,89 @@ def test_noop(s):
 
             id='comment after single arg',
         ),
+        pytest.param(
+            'itertools.chain.from_iterable(f(x) for x in y)',
+            '(*f(x) for x in y)',
+            id='from_iterable, generator expression',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(f(x, y) for x, y in z)',
+            '(*f(x, y) for x, y in z)',
+            id='from_iterable, generator expression with tuple target',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(\n'
+            '    # comment\n'
+            '    f(x)\n'
+            '    for x in y\n'
+            ')\n',
+
+            '(\n'
+            '    # comment\n'
+            '    *f(x)\n'
+            '    for x in y\n'
+            ')\n',
+
+            id='from_iterable, multi-line generator expression',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(x or y for x in z)',
+            '(*(x or y) for x in z)',
+            id='from_iterable, generator expression, boolean element',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(\n'
+            '    [x] if c else []  # comment\n'
+            '    async for x in y\n'
+            ')\n',
+
+            '(\n'
+            '    *([x] if c else [])  # comment\n'
+            '    async for x in y\n'
+            ')\n',
+
+            id='from_iterable, async generator expression, conditional',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(not x for x in y)',
+            '(*(not x) for x in y)',
+            id='from_iterable, generator expression, not element',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable((f(x) for x in y))',
+            '(*it for it in (f(x) for x in y))',
+            id='from_iterable, parenthesized generator expression',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(x if c else y)',
+            '(*it for it in (x if c else y))',
+            id='from_iterable, conditional expression',
+        ),
+        pytest.param(
+            'itertools.chain.from_iterable(x := y for y in z)',
+            '(*(x := y) for y in z)',
+            id='from_iterable, generator expression, assignment expression',
+        ),
+        pytest.param(
+            'itertools.chain(*x if c else y)',
+            '(*it for it in (x if c else y))',
+            id='chain, starred conditional expression',
+        ),
+        pytest.param(
+            'itertools.chain(f(x, y) for x, y in z)',
+            'iter(f(x, y) for x, y in z)',
+            id='chain, generator expression with tuple target',
+        ),
     ),
 )
 def test_fix(s, expected):
+    ret = _fix_plugins(s, settings=Settings(min_version=(3, 15)))
+    assert ret == expected
+
+
+@pytest.mark.skipif(sys.version_info < (3, 15), reason='py315+')
+def test_fix_starred_generator_expression():  # pragma: >=3.15 cover
+    s = 'itertools.chain.from_iterable(*x for x in y)'
+    expected = '(*it for it in (*x for x in y))'
     ret = _fix_plugins(s, settings=Settings(min_version=(3, 15)))
     assert ret == expected
