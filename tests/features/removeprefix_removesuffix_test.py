@@ -20,6 +20,16 @@ elif x.endswith(T):
     's',
     (
         pytest.param(
+            'if s.startswith(("ab", "cd")):\n'
+            '    s = s[len(("ab", "cd")):]\n',
+            id='tuple-prefix',
+        ),
+        pytest.param(
+            'if s.endswith(("ab", "cd")):\n'
+            '    s = s[:-1 * len(("ab", "cd"))]\n',
+            id='tuple-suffix',
+        ),
+        pytest.param(
             'if s.startswith("a"):\n'
             '    s = s.lstrip("a")\n',
             id='unrelated',

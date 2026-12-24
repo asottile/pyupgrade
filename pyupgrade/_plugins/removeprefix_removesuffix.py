@@ -61,6 +61,7 @@ def visit_If(
             isinstance(node.test.func.value, ast.Name) and
             not has_starargs(node.test) and
             len(node.test.args) == 1 and
+            not isinstance(node.test.args[0], ast.Tuple) and
 
             # whatever = ...
             len(node.body) == 1 and
