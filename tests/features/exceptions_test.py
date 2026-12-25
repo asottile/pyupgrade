@@ -320,7 +320,7 @@ def test_fix_exceptions_versioned(s, expected, version):
         ),
     ),
 )
-def test_fix_unparenthesized_exceptions(s, expected):
+def test_fix_unparenthesized_exceptions(s, expected):  # pragma: >=3.14 cover
     assert _fix_plugins(s, settings=Settings(min_version=(3, 14))) == expected
 
 

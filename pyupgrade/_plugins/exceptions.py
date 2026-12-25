@@ -158,7 +158,7 @@ def visit_Try(
             if at_idx and _is_fully_parenthesized_tuple(handler.type):
                 func = functools.partial(_fix_except, at_idx=at_idx)
                 yield ast_to_offset(handler.type), func
-            elif at_idx:
+            elif at_idx:  # pragma: >=3.14 cover
                 for elt in handler.type.elts:
                     yield from _alias_cbs(elt, state, targets)
         elif handler.type is not None:
