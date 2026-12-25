@@ -54,6 +54,27 @@ def _fix_except(
     constant_fold_tuple(start, tokens)
 
 
+def _is_fully_parenthesized_tuple(node: ast.Tuple) -> bool:
+    first, last = node.elts[0], node.elts[-1]
+    assert node.end_lineno is not None
+    assert node.end_col_offset is not None
+    assert last.end_lineno is not None
+    assert last.end_col_offset is not None
+
+    starts_with_paren = (
+        node.lineno < first.lineno or
+        (node.lineno == first.lineno and node.col_offset < first.col_offset)
+    )
+    ends_with_paren = (
+        node.end_lineno > last.end_lineno or
+        (
+            node.end_lineno == last.end_lineno and
+            node.end_col_offset > last.end_col_offset
+        )
+    )
+    return starts_with_paren and ends_with_paren
+
+
 def _get_rewrite(
         node: ast.AST,
         state: State,
@@ -134,8 +155,11 @@ def visit_Try(
                 if target is not None:
                     at_idx[i] = target
 
-            if at_idx:
+            if at_idx and _is_fully_parenthesized_tuple(handler.type):
                 func = functools.partial(_fix_except, at_idx=at_idx)
                 yield ast_to_offset(handler.type), func
+            elif at_idx:
+                for elt in handler.type.elts:
+                    yield from _alias_cbs(elt, state, targets)
         elif handler.type is not None:
             yield from _alias_cbs(handler.type, state, targets)

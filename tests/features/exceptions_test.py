@@ -276,6 +276,54 @@ def test_fix_exceptions_versioned(s, expected, version):
     assert _fix_plugins(s, settings=Settings(min_version=version)) == expected
 
 
+@pytest.mark.skipif(
+    'sys.version_info < (3, 14)',
+    reason='PEP 758 requires 3.14+',
+)
+@pytest.mark.parametrize(
+    ('s', 'expected'),
+    (
+        pytest.param(
+            'import asyncio\n'
+            'try:\n'
+            '    pass\n'
+            'except asyncio.TimeoutError, ValueError:\n'
+            '    pass\n'
+            '\n'
+            '\n'
+            'def f(x) -> None:\n'
+            '    pass\n',
+            'import asyncio\n'
+            'try:\n'
+            '    pass\n'
+            'except TimeoutError, ValueError:\n'
+            '    pass\n'
+            '\n'
+            '\n'
+            'def f(x) -> None:\n'
+            '    pass\n',
+            id='unparenthesized tuple followed by function',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except (asyncio.TimeoutError), ValueError: ...\n',
+            'try: ...\n'
+            'except (TimeoutError), ValueError: ...\n',
+            id='parenthesized first element',
+        ),
+        pytest.param(
+            'try: ...\n'
+            'except asyncio.TimeoutError, (ValueError): ...\n',
+            'try: ...\n'
+            'except TimeoutError, (ValueError): ...\n',
+            id='parenthesized last element',
+        ),
+    ),
+)
+def test_fix_unparenthesized_exceptions(s, expected):
+    assert _fix_plugins(s, settings=Settings(min_version=(3, 14))) == expected
+
+
 def test_can_rewrite_disparate_names():
     s = '''\
 try: ...
