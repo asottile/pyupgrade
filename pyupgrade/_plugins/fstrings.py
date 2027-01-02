@@ -102,8 +102,10 @@ def visit_Call(
             isinstance(node.func.value.value, str) and
             node.func.attr == 'format' and
             all(isinstance(arg, ast.Constant) and isinstance(arg.value, str) for arg in node.args) and
-            all(kwd.arg is not None and isinstance(kwd.value, ast.Constant) and isinstance(kwd.value.value, str)
-                for kwd in node.keywords)
+            all(
+                kwd.arg is not None and isinstance(kwd.value, ast.Constant) and isinstance(kwd.value.value, str)
+                for kwd in node.keywords
+            )
     ):
         try:
             value = node.func.value.value.format(
@@ -160,6 +162,7 @@ def visit_Call(
                     not contains_await(node)
             ):
                 yield ast_to_offset(node), _fix_fstring
+
 
 def _fix_format_literal(i: int, tokens: list[Token], *, value: str) -> None:
     paren = i + 3
