@@ -44,14 +44,20 @@ def _fix_except(
         tokens: list[Token],
         *,
         at_idx: dict[int, _Target],
+        elt_offsets: tuple[tuple[Offset, Offset], ...],
 ) -> None:
-    start = find_op(tokens, i, '(')
-    func_args, end = parse_call_args(tokens, start)
-
-    for i, target in reversed(at_idx.items()):
-        tokens[slice(*func_args[i])] = [Token('NAME', target.target)]
-
-    constant_fold_tuple(start, tokens)
+    if tokens[i].matches(name='OP', src='('):
+        start = i
+        func_args, end = parse_call_args(tokens, start)
+        for arg_idx, target in reversed(at_idx.items()):
+            tokens[slice(*func_args[arg_idx])] = [Token('NAME', target.target)]
+        constant_fold_tuple(start, tokens)
+    else:
+        for arg_idx, target in reversed(at_idx.items()):
+            start_offset, end_offset = elt_offsets[arg_idx]
+            start = next(j for j in range(i, len(tokens)) if tokens[j].offset == start_offset)
+            end = next(j for j in range(start + 1, len(tokens)) if tokens[j].offset >= end_offset)
+            tokens[start:end] = [Token('NAME', target.target)]
 
 
 def _get_rewrite(
@@ -135,7 +141,15 @@ def visit_Try(
                     at_idx[i] = target
 
             if at_idx:
-                func = functools.partial(_fix_except, at_idx=at_idx)
+                elt_offsets = tuple(
+                    (ast_to_offset(elt), Offset(elt.end_lineno, elt.end_col_offset))
+                    for elt in handler.type.elts
+                )
+                func = functools.partial(
+                    _fix_except,
+                    at_idx=at_idx,
+                    elt_offsets=elt_offsets,
+                )
                 yield ast_to_offset(handler.type), func
         elif handler.type is not None:
             yield from _alias_cbs(handler.type, state, targets)

@@ -287,3 +287,32 @@ except (TimeoutError, OSError): ...
 '''
 
     assert _fix_plugins(s, settings=Settings(min_version=(3, 11))) == expected
+
+
+def test_fix_unparenthesized_exceptions_pep758() -> None:
+    source = '''\
+import asyncio
+
+try:
+    pass
+except asyncio.TimeoutError, ValueError:
+    pass
+
+
+def f(x) -> None:
+    pass
+'''
+    expected = '''\
+import asyncio
+
+try:
+    pass
+except TimeoutError, ValueError:
+    pass
+
+
+def f(x) -> None:
+    pass
+'''
+
+    assert _fix_plugins(source, settings=Settings(min_version=(3, 14))) == expected
