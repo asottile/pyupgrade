@@ -36,6 +36,12 @@ def test_fix_is_compare_to_literal_noop(s):
         pytest.param('x is b""', 'x == b""', id='bytes'),
         pytest.param('x is 1.5', 'x == 1.5', id='float'),
         pytest.param('x is 2j', 'x == 2j', id='complex'),
+        pytest.param('x is -5', 'x == -5', id='negative int'),
+        pytest.param('x is +5', 'x == +5', id='positive int'),
+        pytest.param('x is not -5', 'x != -5', id='negative int is not'),
+        pytest.param('x is -1.5', 'x == -1.5', id='negative float'),
+        pytest.param('x is -2j', 'x == -2j', id='negative complex'),
+        pytest.param('-5 is x', '-5 == x', id='negative int on the left'),
         # Regression tests - ensure we don't mistake the cases for `x is True`.
         pytest.param('x is 1', 'x == 1', id='int equals bool True'),
         pytest.param('x is 1.0', 'x == 1.0', id='float equals bool True'),

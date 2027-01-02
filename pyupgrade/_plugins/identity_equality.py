@@ -34,11 +34,20 @@ def _fix_is_literal(
 
 
 def _is_literal(n: ast.AST) -> bool:
-    return (
-        isinstance(n, ast.Constant) and
-        not isinstance(n.value, bool) and
-        isinstance(n.value, (str, bytes, int, float, complex))
-    )
+    if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
+        # a signed numeric literal, e.g. `-5` (parsed as a unary op)
+        n = n.operand
+        return (
+            isinstance(n, ast.Constant) and
+            not isinstance(n.value, bool) and
+            isinstance(n.value, (int, float, complex))
+        )
+    else:
+        return (
+            isinstance(n, ast.Constant) and
+            not isinstance(n.value, bool) and
+            isinstance(n.value, (str, bytes, int, float, complex))
+        )
 
 
 @register(ast.Compare)
