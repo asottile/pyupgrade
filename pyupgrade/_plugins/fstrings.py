@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import functools
 from collections.abc import Iterable
 
 from tokenize_rt import Offset
@@ -94,6 +95,29 @@ def visit_Call(
         node: ast.Call,
         parent: ast.AST,
 ) -> Iterable[tuple[Offset, TokenFunc]]:
+    if (
+            state.settings.min_version >= (3,) and
+            isinstance(node.func, ast.Attribute) and
+            isinstance(node.func.value, ast.Constant) and
+            isinstance(node.func.value.value, str) and
+            node.func.attr == 'format' and
+            all(isinstance(arg, ast.Constant) and isinstance(arg.value, str) for arg in node.args) and
+            all(
+                kwd.arg is not None and isinstance(kwd.value, ast.Constant) and isinstance(kwd.value.value, str)
+                for kwd in node.keywords
+            )
+    ):
+        try:
+            value = node.func.value.value.format(
+                *(arg.value for arg in node.args),
+                **{kwd.arg: kwd.value.value for kwd in node.keywords},
+            )
+        except (IndexError, KeyError, ValueError):
+            pass
+        else:
+            yield ast_to_offset(node), functools.partial(_fix_format_literal, value=value)
+            return
+
     if state.settings.min_version < (3, 6):
         return
 
@@ -138,3 +162,47 @@ def visit_Call(
                     not contains_await(node)
             ):
                 yield ast_to_offset(node), _fix_fstring
+
+
+def _fix_format_literal(i: int, tokens: list[Token], *, value: str) -> None:
+    paren = i + 3
+    _, end = parse_call_args(tokens, paren)
+    tokens[i:end] = [Token('STRING', repr(value))]
+
+
+@register(ast.JoinedStr)
+def visit_JoinedStr(
+        state: State,
+        node: ast.JoinedStr,
+        parent: ast.AST,
+) -> Iterable[tuple[Offset, TokenFunc]]:
+    if state.settings.min_version < (3, 8) or len(node.values) != 2:
+        return
+
+    literal, formatted = node.values
+    if not (
+            isinstance(literal, ast.Constant) and
+            isinstance(literal.value, str) and
+            literal.value.endswith('=') and
+            isinstance(formatted, ast.FormattedValue) and
+            isinstance(formatted.value, ast.Name) and
+            formatted.conversion == ord('r') and
+            formatted.format_spec is None and
+            literal.value == f'{formatted.value.id}='
+    ):
+        return
+
+    name = formatted.value.id
+
+    def fix(i: int, tokens: list[Token]) -> None:
+        token = tokens[i]
+        end = next(j for j in range(i + 1, len(tokens)) if tokens[j].name == 'FSTRING_END')
+        prefix, rest = parse_string_literal(tokens_to_src(tokens[i:end + 1]))
+        if prefix.lower() != 'f':
+            return
+        quote = rest[:3] if rest[:3] in {"'''", '"""'} else rest[:1]
+        tokens[i:end + 1] = [
+            token._replace(name='STRING', src=f'{prefix}{quote}{{{name}=}}{quote}'),
+        ]
+
+    yield ast_to_offset(node), fix
