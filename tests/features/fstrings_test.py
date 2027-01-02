@@ -79,3 +79,20 @@ def test_fix_fstrings_await_py37():
     s = "async def c(): return '{}'.format(await 1+foo())"
     expected = "async def c(): return f'{await 1+foo()}'"
     assert _fix_plugins(s, settings=Settings(min_version=(3, 7))) == expected
+
+
+def test_fix_format_of_string_literals() -> None:
+    source = '"the user {user!r} did a bad".format(user=u"user")'
+    expected = '"the user \'user\' did a bad"'
+    assert _fix_plugins(source, settings=Settings(min_version=(3,))) == expected
+
+
+def test_fix_fstring_debug_expression() -> None:
+    source = 'f"x={x!r}"'
+    expected = 'f"{x=}"'
+    assert _fix_plugins(source, settings=Settings(min_version=(3, 8))) == expected
+
+
+def test_fix_fstring_debug_expression_requires_matching_literal() -> None:
+    source = 'f"value={x!r}"'
+    assert _fix_plugins(source, settings=Settings(min_version=(3, 8))) == source
